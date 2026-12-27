@@ -339,16 +339,176 @@ struct HelixHomeView : View, LCAppModelDelegate {
 
     private var helixRunning: [HelixGame] { filteredApps.filter { $0.isRunning } }
 
+    // MARK: - Zn's Library landscape home
+
+    /// A clean, icon-first library matching the supplied Zn's Library reference.
+    /// App launch, context menus, search and installation continue to use Helix's existing handlers.
+    private var znLibraryLandscape: some View {
+        GeometryReader { geometry in
+            let iconSide = min(148.0, max(112.0, geometry.size.height * 0.39))
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.10, green: 0.27, blue: 0.53),
+                        Color(red: 0.13, green: 0.43, blue: 0.68),
+                        Color(red: 0.28, green: 0.66, blue: 0.82)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                Circle()
+                    .fill(.white.opacity(0.045))
+                    .frame(width: 330, height: 330)
+                    .offset(x: geometry.size.width * 0.18, y: -geometry.size.height * 0.42)
+                Circle()
+                    .fill(.white.opacity(0.035))
+                    .frame(width: 430, height: 430)
+                    .offset(x: geometry.size.width * 0.42, y: geometry.size.height * 0.72)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center, spacing: 14) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .fill(.white.opacity(0.13))
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .strokeBorder(.white.opacity(0.35), lineWidth: 1.5)
+                            Text("ZN")
+                                .font(.system(size: 21, weight: .black, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(width: 58, height: 58)
+
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text("Zn's Library")
+                                .font(.system(size: 31, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            HStack(spacing: 9) {
+                                Text("Game")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 17).frame(height: 29)
+                                    .background(.white.opacity(0.17), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.24)))
+                                Text("App")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 17).frame(height: 29)
+                                    .background(.white.opacity(0.10), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.20)))
+                            }
+                        }
+                        Spacer(minLength: 12)
+                        HStack(spacing: 9) {
+                            helixBarActions
+                        }
+                    }
+                    .padding(.horizontal, max(24, geometry.size.width * 0.045))
+                    .padding(.top, max(18, geometry.safeAreaInsets.top + 10))
+
+                    Spacer(minLength: 12)
+
+                    if filteredApps.isEmpty {
+                        helixEmptyState
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .center, spacing: 27) {
+                                ForEach(filteredApps, id: \.id) { app in
+                                    Button {
+                                        if selectedID == app.id {
+                                            launchApp(app)
+                                        } else {
+                                            UISelectionFeedbackGenerator().selectionChanged()
+                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.76)) {
+                                                selectedID = app.id
+                                            }
+                                        }
+                                    } label: {
+                                        VStack(spacing: 12) {
+                                            Image(uiImage: app.icon)
+                                                .resizable()
+                                                .scaledToFill()
+                                                .frame(width: iconSide, height: iconSide)
+                                                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                                                .overlay {
+                                                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                                                        .strokeBorder(
+                                                            selectedID == app.id ? Color(red: 0.62, green: 0.84, blue: 1) : .white.opacity(0.13),
+                                                            lineWidth: selectedID == app.id ? 2 : 1
+                                                        )
+                                                }
+                                                .overlay(alignment: .topTrailing) {
+                                                    if app.isRunning {
+                                                        Circle().fill(Helix.ready)
+                                                            .frame(width: 11, height: 11)
+                                                            .overlay(Circle().stroke(Helix.ink, lineWidth: 2))
+                                                            .padding(8)
+                                                    }
+                                                }
+                                                .shadow(color: .black.opacity(selectedID == app.id ? 0.24 : 0.12), radius: selectedID == app.id ? 15 : 8, y: 6)
+                                            Text(app.name)
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                                .frame(width: iconSide + 14)
+                                        }
+                                        .frame(width: iconSide + 14)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(HelixPressStyle())
+                                    .contextMenu { helixMenu(app) }
+                                    .accessibilityLabel("\(app.name), \(app.isRunning ? "running" : "installed")")
+                                }
+
+                                Button {
+                                    choosingIPA = true
+                                } label: {
+                                    VStack(spacing: 12) {
+                                        RoundedRectangle(cornerRadius: 25, style: .continuous)
+                                            .fill(.white.opacity(0.13))
+                                            .frame(width: iconSide, height: iconSide)
+                                            .overlay {
+                                                RoundedRectangle(cornerRadius: 25, style: .continuous)
+                                                    .strokeBorder(.white.opacity(0.58), style: StrokeStyle(lineWidth: 2, dash: [7, 6]))
+                                            }
+                                            .overlay {
+                                                Image(systemName: "plus")
+                                                    .font(.system(size: 39, weight: .medium))
+                                                    .foregroundStyle(.white)
+                                            }
+                                        Text("Add")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    }
+                                    .frame(width: iconSide + 14)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(HelixPressStyle())
+                                .accessibilityLabel("Add app")
+                            }
+                            .padding(.horizontal, max(24, geometry.size.width * 0.045))
+                            .padding(.vertical, 18)
+                        }
+                        .frame(height: iconSide + 68)
+                    }
+
+                    Spacer(minLength: 20)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .ignoresSafeArea()
+        }
+    }
+
     @ViewBuilder
     /// Split in two so the type checker copes on slower machines (CI).
     private var helixContentCore: some View {
         GeometryReader { g in
             let landscape = g.size.width > g.size.height
             ZStack {
-                if landscape && !filteredApps.isEmpty {
-                    HelixCoverFlow(apps: filteredApps, selectedID: $selectedID,
-                                   onPlay: { launchApp($0) }, onDetails: { detailApp = $0 },
-                                   topBar: { helixTopBar }, menu: { helixMenu($0) })
+                if landscape {
+                    znLibraryLandscape
                 } else {
                     helixPortrait
                 }
