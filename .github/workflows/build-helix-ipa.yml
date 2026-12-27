@@ -46,6 +46,9 @@ jobs:
             -sdk iphoneos \
             -arch arm64 \
             -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
       - name: Package IPA
         run: |
