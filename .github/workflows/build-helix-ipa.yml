@@ -1,0 +1,78 @@
+name: Build Helix IPA (GitHub Actions)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helix-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build IPA from selected branch
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Fetch dependencies
+        run: bash .github/prepare_dependencies.sh
+
+      - name: Select newest installed Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {}/Contents/Developer
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Test Helix Core
+        run: swift test --package-path Helix/Core
+
+      - name: Archive Helix for iOS
+        run: |
+          set -o pipefail
+          rm -rf Helix.xcarchive Payload Helix.ipa
+          xcodebuild archive \
+            -project LiveContainer.xcodeproj \
+            -scheme LiveContainer \
+            -archivePath Helix.xcarchive \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration Release \
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$(find Helix.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP" || { echo "Archive contains no .app"; exit 1; }
+          mkdir Payload
+          cp -R "$APP" Payload/
+          /usr/bin/zip -qry Helix.ipa Payload -x "._*" -x ".DS_Store"
+          test -s Helix.ipa
+          ls -lh Helix.ipa
+
+      - name: Audit IPA structure and orientation
+        run: |
+          set -euo pipefail
+          unzip -t Helix.ipa
+          APP_PLIST="$(find Payload -maxdepth 2 -name Info.plist -print -quit)"
+          test -n "$APP_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PLIST" | grep -q 'UIInterfaceOrientationLandscapeLeft'
+          /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PLIST" | grep -q 'UIInterfaceOrientationLandscapeRight'
+          echo "IPA structure and landscape orientation checks passed."
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Helix-Zn-Library-${{ github.ref_name }}
+          path: Helix.ipa
+          if-no-files-found: error
+          retention-days: 14
